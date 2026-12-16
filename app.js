@@ -132,6 +132,7 @@
     themeLabel.textContent = theme === 'dark' ? 'Chiaro' : 'Scuro';
     try { localStorage.setItem(STORAGE_THEME, theme); } catch {}
     drawPlot();
+    if (window.SciRedrawCanvases) window.SciRedrawCanvases();
   }
 
   (function initTheme() {
@@ -939,7 +940,9 @@
   }
 
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement === plotInput) return;
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (window.SciActiveMode && window.SciActiveMode !== 'scientific') return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     const k = e.key;

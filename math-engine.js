@@ -382,8 +382,8 @@
           tokens.push({ type: 'VAR', value: 'ans' });
           continue;
         }
-        if (lower === 'x') {
-          tokens.push({ type: 'VAR', value: 'x' });
+        if (lower === 'x' || lower === 'k') {
+          tokens.push({ type: 'VAR', value: lower });
           continue;
         }
         if (lower === 'ncr' || lower === 'npr') {
@@ -416,15 +416,15 @@
             'asinh', 'acosh', 'atanh', 'sinh', 'cosh', 'tanh',
             'asin', 'acos', 'atan', 'sqrt', 'cbrt', 'log2',
             'sin', 'cos', 'tan', 'log', 'abs', 'exp', 'ln',
-            'pi', 'phi', 'e', 'x',
+            'pi', 'phi', 'e', 'x', 'k',
           ];
           for (const pref of prefixes) {
             if (lower.startsWith(pref) && lower.length > pref.length) {
               i -= ident.length - pref.length;
               if (FUNCTIONS.has(pref)) {
                 tokens.push({ type: 'FUNC', value: pref });
-              } else if (pref === 'x') {
-                tokens.push({ type: 'VAR', value: 'x' });
+              } else if (pref === 'x' || pref === 'k') {
+                tokens.push({ type: 'VAR', value: pref });
               } else {
                 tokens.push({ type: 'CONST', value: pref });
               }
@@ -637,11 +637,12 @@
 
       case 'VAR':
         if (node.value === 'ans') return ctx.ans;
-        if (node.value === 'x') {
-          if (ctx.x === undefined) {
-            throw new CalcError('Variabile x usata fuori dal grafico', 'VAR');
+        if (node.value === 'x' || node.value === 'k') {
+          const val = node.value === 'x' ? ctx.x : ctx.k !== undefined ? ctx.k : ctx.x;
+          if (val === undefined) {
+            throw new CalcError('Variabile ' + node.value + ' usata fuori dal contesto', 'VAR');
           }
-          return ctx.x;
+          return val;
         }
         throw new CalcError('Variabile sconosciuta', 'VAR');
 
@@ -831,6 +832,7 @@
         angleMode: (options && options.angleMode) || 'DEG',
         ans: options && typeof options.ans === 'number' ? options.ans : 0,
         x: options && typeof options.x === 'number' ? options.x : undefined,
+        k: options && typeof options.k === 'number' ? options.k : undefined,
       };
       const raw = evalAST(ast, ctx);
       if (Number.isNaN(raw)) {

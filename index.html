@@ -6,7 +6,9 @@
   <title>Calcolatrice Scientifica</title>
   <link rel="stylesheet" href="styles.css" />
   <script defer src="math-engine.js"></script>
+  <script defer src="advanced-math.js"></script>
   <script defer src="app.js"></script>
+  <script defer src="advanced-ui.js"></script>
 </head>
 <body>
   <div class="app-container">
@@ -27,19 +29,12 @@
           </svg>
         </div>
         <div>
-          <h1 class="brand-title">Calcolatrice Scientifica</h1>
-          <p class="brand-sub">Precisione a 13 cifre · Tastiera attiva · Grafico f(x)</p>
+          <h1 class="brand-title">Calcolatrice Scientifica Pro</h1>
+          <p class="brand-sub">Scientifica · Equazioni &amp; Sistemi · Matrici · Convertitori · Analisi</p>
         </div>
       </div>
 
       <div class="header-actions">
-        <nav class="seg-track mobile-nav" aria-label="Sezioni">
-          <button type="button" data-mobile-view="calc" class="seg-btn is-active">Calcolatrice</button>
-          <button type="button" data-mobile-view="graph" class="seg-btn">Grafico</button>
-          <button type="button" data-mobile-view="history" class="seg-btn">Cronologia</button>
-          <button type="button" data-mobile-view="constants" class="seg-btn">Costanti</button>
-        </nav>
-
         <button type="button" id="themeToggle" class="theme-btn" title="Cambia tema chiaro/scuro">
           <span id="themeIcon" aria-hidden="true">☀</span>
           <span id="themeLabel">Chiaro</span>
@@ -47,8 +42,26 @@
       </div>
     </header>
 
-    <!-- Main Studio Grid -->
-    <main class="studio-grid">
+    <!-- Primary Suite Navigation Bar -->
+    <nav class="suite-nav-wrap" aria-label="Modalità calcolatrice">
+      <div class="seg-track suite-nav">
+        <button type="button" data-app-mode="scientific" class="seg-btn is-active">Scientifica</button>
+        <button type="button" data-app-mode="equations" class="seg-btn">Equazioni &amp; Sistemi</button>
+        <button type="button" data-app-mode="matrices" class="seg-btn">Matrici</button>
+        <button type="button" data-app-mode="converters" class="seg-btn">Convertitori</button>
+        <button type="button" data-app-mode="advanced" class="seg-btn">Avanzate</button>
+      </div>
+
+      <div id="mobileCalcNav" class="seg-track mobile-nav" aria-label="Sezioni calcolatrice">
+        <button type="button" data-mobile-view="calc" class="seg-btn is-active">Calcolatrice</button>
+        <button type="button" data-mobile-view="graph" class="seg-btn">Grafico</button>
+        <button type="button" data-mobile-view="history" class="seg-btn">Cronologia</button>
+        <button type="button" data-mobile-view="constants" class="seg-btn">Costanti</button>
+      </div>
+    </nav>
+
+    <!-- MODE 1: Scientific Calculator & Studio Side Panel -->
+    <main id="modeScientific" class="studio-grid">
       <!-- Calculator Chassis -->
       <section id="calcSection" class="card-shell calc-panel">
         <!-- Precision Display -->
@@ -228,6 +241,18 @@
         </div>
       </aside>
     </main>
+
+    <!-- MODE 2: Equations & Linear Systems -->
+    <section id="studioEquations" class="studio-section is-mode-hidden" aria-label="Equazioni e sistemi lineari"></section>
+
+    <!-- MODE 3: Matrix Calculator -->
+    <section id="studioMatrices" class="studio-section is-mode-hidden" aria-label="Calcolo matriciale"></section>
+
+    <!-- MODE 4: Base, Angle & Unit Converters -->
+    <section id="studioConverters" class="studio-section is-mode-hidden" aria-label="Convertitori"></section>
+
+    <!-- MODE 5: Advanced Mathematics (Calculus, Complex, Statistics, Number Theory) -->
+    <section id="studioAdvanced" class="studio-section is-mode-hidden" aria-label="Strumenti matematici avanzati"></section>
   </div>
 </body>
 </html>
