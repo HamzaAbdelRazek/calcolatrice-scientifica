@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="it" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calcolatrice Scientifica</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script defer src="math-engine.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2" width="16" height="20" rx="3"></rect>
+            <line x1="8" y1="6" x2="16" y2="6"></line>
+            <line x1="8" y1="11" x2="8.01" y2="11"></line>
+            <line x1="12" y1="11" x2="12.01" y2="11"></line>
+            <line x1="16" y1="11" x2="16.01" y2="11"></line>
+            <line x1="8" y1="15" x2="8.01" y2="15"></line>
+            <line x1="12" y1="15" x2="12.01" y2="15"></line>
+            <line x1="16" y1="15" x2="16" y2="18"></line>
+            <line x1="8" y1="18" x2="12" y2="18"></line>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">Calcolatrice Scientifica</h1>
+          <p class="brand-sub">Precisione a 13 cifre · Tastiera attiva · Grafico f(x)</p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <nav class="seg-track mobile-nav" aria-label="Sezioni">
+          <button type="button" data-mobile-view="calc" class="seg-btn is-active">Calcolatrice</button>
+          <button type="button" data-mobile-view="graph" class="seg-btn">Grafico</button>
+          <button type="button" data-mobile-view="history" class="seg-btn">Cronologia</button>
+          <button type="button" data-mobile-view="constants" class="seg-btn">Costanti</button>
+        </nav>
+
+        <button type="button" id="themeToggle" class="theme-btn" title="Cambia tema chiaro/scuro">
+          <span id="themeIcon" aria-hidden="true">☀</span>
+          <span id="themeLabel">Chiaro</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Studio Grid -->
+    <main class="studio-grid">
+      <!-- Calculator Chassis -->
+      <section id="calcSection" class="card-shell calc-panel">
+        <!-- Precision Display -->
+        <div id="displayWell" class="display-well">
+          <div class="display-topbar">
+            <div class="status-left">
+              <div class="angle-group" role="group" aria-label="Unità angolare">
+                <button type="button" data-angle="DEG" class="pill-btn is-active">DEG</button>
+                <button type="button" data-angle="RAD" class="pill-btn">RAD</button>
+                <button type="button" data-angle="GRAD" class="pill-btn">GRAD</button>
+              </div>
+              <button type="button" id="notationBtn" class="pill-btn pill-outlined" title="Notazione (NORM / SCI / ENG)">NORM</button>
+              <span id="memBadge" class="mem-badge mono">M</span>
+            </div>
+
+            <button type="button" id="copyBtn" class="pill-btn pill-outlined" title="Copia risultato">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              <span id="copyLabel">Copia</span>
+            </button>
+          </div>
+
+          <div id="prevLine" class="prev-line mono" aria-live="off"></div>
+
+          <div class="expr-scroller" id="exprScroller">
+            <div id="mainReadout" class="expr-readout mono" aria-live="polite">
+              <span id="exprText">0</span><span id="caretEl" class="caret"></span>
+            </div>
+          </div>
+
+          <div class="display-footer">
+            <span id="shiftStatus" class="shift-status"></span>
+            <span id="previewLine" class="preview-line mono" aria-live="polite"></span>
+          </div>
+        </div>
+
+        <!-- Mode & Memory Ribbon -->
+        <div class="ribbon-grid">
+          <button type="button" id="btn2nd" data-action="toggle-2nd" class="key key-util key-sm">2nd</button>
+          <button type="button" id="btnHyp" data-action="toggle-hyp" class="key key-util key-sm">HYP</button>
+          <button type="button" data-action="mc" title="Azzera memoria" class="key key-util key-sm">MC</button>
+          <button type="button" data-action="mr" title="Richiama memoria" class="key key-util key-sm">MR</button>
+          <button type="button" data-action="mplus" title="Aggiungi a memoria" class="key key-util key-sm">M+</button>
+          <button type="button" data-action="mminus" title="Sottrai da memoria" class="key key-util key-sm">M−</button>
+        </div>
+
+        <!-- Scientific Cluster (3 × 5) -->
+        <div class="pad-grid">
+          <button type="button" data-sci="sin" class="key key-sci">sin</button>
+          <button type="button" data-sci="cos" class="key key-sci">cos</button>
+          <button type="button" data-sci="tan" class="key key-sci">tan</button>
+          <button type="button" data-sci="ln" class="key key-sci">ln</button>
+          <button type="button" data-sci="log" class="key key-sci">log</button>
+
+          <button type="button" data-sci="sq" class="key key-sci">x²</button>
+          <button type="button" data-sci="pow" class="key key-sci">xʸ</button>
+          <button type="button" data-sci="sqrt" class="key key-sci">√x</button>
+          <button type="button" data-sci="exp" class="key key-sci">eˣ</button>
+          <button type="button" data-sci="inv" class="key key-sci">1/x</button>
+
+          <button type="button" data-sci="fact" class="key key-sci">x!</button>
+          <button type="button" data-sci="pi" class="key key-sci">π</button>
+          <button type="button" data-sci="euler" class="key key-sci">e</button>
+          <button type="button" data-sci="abs" class="key key-sci">|x|</button>
+          <button type="button" data-sci="mod" class="key key-sci">mod</button>
+        </div>
+
+        <div class="pad-divider"></div>
+
+        <!-- Primary Numeric & Operator Pad (5 × 5) -->
+        <div class="pad-grid">
+          <button type="button" data-action="ans" class="key key-sci key-main">Ans</button>
+          <button type="button" data-action="ac" data-key="Escape" class="key key-danger key-main">AC</button>
+          <button type="button" data-action="backspace" data-key="Backspace" class="key key-util key-main" title="Cancella" aria-label="Cancella">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"></path>
+              <line x1="18" y1="9" x2="12" y2="15"></line>
+              <line x1="12" y1="9" x2="18" y2="15"></line>
+            </svg>
+          </button>
+          <button type="button" data-insert="%" data-key="%" class="key key-op key-main">%</button>
+          <button type="button" data-op="÷" data-key="/" class="key key-op key-main">÷</button>
+
+          <button type="button" data-action="ee" class="key key-sci key-main" title="Notazione scientifica (×10^)">EE</button>
+          <button type="button" data-digit="7" data-key="7" class="key key-num key-main mono">7</button>
+          <button type="button" data-digit="8" data-key="8" class="key key-num key-main mono">8</button>
+          <button type="button" data-digit="9" data-key="9" class="key key-num key-main mono">9</button>
+          <button type="button" data-op="×" data-key="*" class="key key-op key-main">×</button>
+
+          <button type="button" data-insert="(" data-key="(" class="key key-sci key-main mono">(</button>
+          <button type="button" data-digit="4" data-key="4" class="key key-num key-main mono">4</button>
+          <button type="button" data-digit="5" data-key="5" class="key key-num key-main mono">5</button>
+          <button type="button" data-digit="6" data-key="6" class="key key-num key-main mono">6</button>
+          <button type="button" data-op="−" data-key="-" class="key key-op key-main">−</button>
+
+          <button type="button" data-insert=")" data-key=")" class="key key-sci key-main mono">)</button>
+          <button type="button" data-digit="1" data-key="1" class="key key-num key-main mono">1</button>
+          <button type="button" data-digit="2" data-key="2" class="key key-num key-main mono">2</button>
+          <button type="button" data-digit="3" data-key="3" class="key key-num key-main mono">3</button>
+          <button type="button" data-op="+" data-key="+" class="key key-op key-main">+</button>
+
+          <button type="button" data-action="negate" class="key key-sci key-main">±</button>
+          <button type="button" data-digit="0" data-key="0" class="key key-num key-main mono">0</button>
+          <button type="button" data-action="dot" data-key="." class="key key-num key-main mono">.</button>
+          <button type="button" data-action="eval" data-key="Enter" class="key key-eq key-main">=</button>
+        </div>
+      </section>
+
+      <!-- Side Studio Panel -->
+      <aside id="sideSection" class="card-shell side-panel is-hidden-mobile">
+        <div class="seg-track desktop-tabs" role="tablist">
+          <button type="button" role="tab" data-panel-tab="history" class="seg-btn is-active">
+            <span>Cronologia</span>
+            <span id="histCountBadge" class="count-badge mono">0</span>
+          </button>
+          <button type="button" role="tab" data-panel-tab="graph" class="seg-btn">Grafico f(x)</button>
+          <button type="button" role="tab" data-panel-tab="constants" class="seg-btn">Costanti</button>
+        </div>
+
+        <!-- History Tab -->
+        <div id="tabHistory" class="tab-pane is-active">
+          <div class="pane-header">
+            <span class="pane-label">Operazioni recenti</span>
+            <button type="button" id="clearHistBtn" class="pill-btn pill-outlined" style="display: none;">Pulisci</button>
+          </div>
+          <div id="historyList" class="scroll-list"></div>
+        </div>
+
+        <!-- Grapher Tab -->
+        <div id="tabGraph" class="tab-pane">
+          <form id="plotForm" class="plot-form">
+            <div class="plot-input-wrap">
+              <span class="plot-prefix mono">f(x) =</span>
+              <input id="plotInput" type="text" value="sin(x)" autocomplete="off" spellcheck="false" aria-label="Funzione da tracciare" class="plot-input mono" placeholder="es. sin(x), x^3 - 3x" />
+            </div>
+            <button type="submit" class="key key-eq plot-submit">Traccia</button>
+          </form>
+
+          <div class="preset-row">
+            <button type="button" data-preset="sin(x)" class="pill-btn pill-outlined mono">sin(x)</button>
+            <button type="button" data-preset="x^3 - 3x" class="pill-btn pill-outlined mono">x³−3x</button>
+            <button type="button" data-preset="e^(-x^2)" class="pill-btn pill-outlined mono">e⁻ˣ²</button>
+            <button type="button" data-preset="tan(x)" class="pill-btn pill-outlined mono">tan(x)</button>
+            <button type="button" data-preset="sin(x)/x" class="pill-btn pill-outlined mono">sinc(x)</button>
+            <button type="button" data-preset="ln(abs(x))" class="pill-btn pill-outlined mono">ln|x|</button>
+          </div>
+
+          <div id="canvasWrap" class="canvas-wrap">
+            <canvas id="plotCanvas"></canvas>
+            <div id="plotCoords" class="plot-hud mono">Trascina per spostare · Scorri per zoom</div>
+            <div id="plotError" class="plot-error"></div>
+            <div class="plot-controls">
+              <button type="button" id="zoomInBtn" title="Zoom avanti" class="key key-num plot-zoom-btn">+</button>
+              <button type="button" id="zoomOutBtn" title="Zoom indietro" class="key key-num plot-zoom-btn">−</button>
+              <button type="button" id="zoomResetBtn" title="Ripristina vista" class="key key-util plot-zoom-btn">1:1</button>
+            </div>
+          </div>
+
+          <div class="plot-footer">
+            <span>Unità angolare grafico:</span>
+            <div class="angle-group" role="group" aria-label="Unità angolare grafico">
+              <button type="button" data-plot-angle="RAD" class="pill-btn is-active">RAD</button>
+              <button type="button" data-plot-angle="DEG" class="pill-btn">DEG</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Constants Tab -->
+        <div id="tabConstants" class="tab-pane">
+          <div class="pane-header">
+            <span class="pane-label">Tocca per inserire</span>
+            <span id="constToast" class="toast">Inserita</span>
+          </div>
+          <div id="constantsList" class="scroll-list"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+</body>
+</html>
