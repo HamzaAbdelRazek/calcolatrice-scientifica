@@ -7,8 +7,10 @@
   <link rel="stylesheet" href="styles.css" />
   <script defer src="math-engine.js"></script>
   <script defer src="advanced-math.js"></script>
+  <script defer src="analisi-engine.js"></script>
   <script defer src="app.js"></script>
   <script defer src="advanced-ui.js"></script>
+  <script defer src="analisi-ui.js"></script>
 </head>
 <body>
   <div class="app-container">
@@ -30,7 +32,7 @@
         </div>
         <div>
           <h1 class="brand-title">Calcolatrice Scientifica Pro</h1>
-          <p class="brand-sub">Scientifica · Equazioni &amp; Sistemi · Matrici · Convertitori · Analisi</p>
+          <p class="brand-sub">Scientifica · Equazioni · Matrici · Convertitori · Analisi 1–4 · Formulario</p>
         </div>
       </div>
 
@@ -49,7 +51,9 @@
         <button type="button" data-app-mode="equations" class="seg-btn">Equazioni &amp; Sistemi</button>
         <button type="button" data-app-mode="matrices" class="seg-btn">Matrici</button>
         <button type="button" data-app-mode="converters" class="seg-btn">Convertitori</button>
-        <button type="button" data-app-mode="advanced" class="seg-btn">Avanzate</button>
+        <button type="button" data-app-mode="analisi" class="seg-btn">Analisi 1–4</button>
+        <button type="button" data-app-mode="formulas" class="seg-btn">Formulario</button>
+        <button type="button" data-app-mode="advanced" class="seg-btn">Complessi &amp; Stat</button>
       </div>
 
       <div id="mobileCalcNav" class="seg-track mobile-nav" aria-label="Sezioni calcolatrice">
@@ -251,8 +255,14 @@
     <!-- MODE 4: Base, Angle & Unit Converters -->
     <section id="studioConverters" class="studio-section is-mode-hidden" aria-label="Convertitori"></section>
 
-    <!-- MODE 5: Advanced Mathematics (Calculus, Complex, Statistics, Number Theory) -->
-    <section id="studioAdvanced" class="studio-section is-mode-hidden" aria-label="Strumenti matematici avanzati"></section>
+    <!-- MODE 5: Analisi Matematica 1, 2, 3, 4 -->
+    <section id="studioAnalisi" class="studio-section is-mode-hidden" aria-label="Analisi matematica 1-4"></section>
+
+    <!-- MODE 6: Complete Searchable Formula Reference -->
+    <section id="studioFormulas" class="studio-section is-mode-hidden" aria-label="Formulario Analisi 1-4"></section>
+
+    <!-- MODE 7: Complex Numbers, Statistics & Number Theory -->
+    <section id="studioAdvanced" class="studio-section is-mode-hidden" aria-label="Numeri complessi, statistica e teoria dei numeri"></section>
   </div>
 </body>
 </html>

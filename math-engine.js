@@ -382,7 +382,7 @@
           tokens.push({ type: 'VAR', value: 'ans' });
           continue;
         }
-        if (lower === 'x' || lower === 'k') {
+        if (lower === 'x' || lower === 'y' || lower === 'z' || lower === 't' || lower === 'k') {
           tokens.push({ type: 'VAR', value: lower });
           continue;
         }
@@ -416,14 +416,14 @@
             'asinh', 'acosh', 'atanh', 'sinh', 'cosh', 'tanh',
             'asin', 'acos', 'atan', 'sqrt', 'cbrt', 'log2',
             'sin', 'cos', 'tan', 'log', 'abs', 'exp', 'ln',
-            'pi', 'phi', 'e', 'x', 'k',
+            'pi', 'phi', 'e', 'x', 'y', 'z', 't', 'k',
           ];
           for (const pref of prefixes) {
             if (lower.startsWith(pref) && lower.length > pref.length) {
               i -= ident.length - pref.length;
               if (FUNCTIONS.has(pref)) {
                 tokens.push({ type: 'FUNC', value: pref });
-              } else if (pref === 'x' || pref === 'k') {
+              } else if (pref === 'x' || pref === 'y' || pref === 'z' || pref === 't' || pref === 'k') {
                 tokens.push({ type: 'VAR', value: pref });
               } else {
                 tokens.push({ type: 'CONST', value: pref });
@@ -637,8 +637,9 @@
 
       case 'VAR':
         if (node.value === 'ans') return ctx.ans;
-        if (node.value === 'x' || node.value === 'k') {
-          const val = node.value === 'x' ? ctx.x : ctx.k !== undefined ? ctx.k : ctx.x;
+        if (node.value === 'x' || node.value === 'y' || node.value === 'z' || node.value === 't' || node.value === 'k') {
+          let val = ctx[node.value];
+          if (val === undefined && (node.value === 'k' || node.value === 't')) val = ctx.x;
           if (val === undefined) {
             throw new CalcError('Variabile ' + node.value + ' usata fuori dal contesto', 'VAR');
           }
@@ -832,6 +833,9 @@
         angleMode: (options && options.angleMode) || 'DEG',
         ans: options && typeof options.ans === 'number' ? options.ans : 0,
         x: options && typeof options.x === 'number' ? options.x : undefined,
+        y: options && typeof options.y === 'number' ? options.y : undefined,
+        z: options && typeof options.z === 'number' ? options.z : undefined,
+        t: options && typeof options.t === 'number' ? options.t : undefined,
         k: options && typeof options.k === 'number' ? options.k : undefined,
       };
       const raw = evalAST(ast, ctx);
@@ -921,10 +925,19 @@
     return String(clean).replace('e', 'E');
   }
 
+  function parseToAST(expr) {
+    const tokens = tokenize(expr);
+    if (tokens.length === 0) {
+      throw new CalcError('Espressione vuota', 'EMPTY');
+    }
+    return parse(tokens);
+  }
+
   const SciMath = {
     evaluate,
     compile,
     tokenize,
+    parseToAST,
     formatNumber,
     formatRawNumber,
     cleanFloat,

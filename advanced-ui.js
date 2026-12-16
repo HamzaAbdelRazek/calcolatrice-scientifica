@@ -6,6 +6,9 @@
   const fmt = Adv.fmt;
 
   const canvasRedraws = [];
+  window.SciRegisterCanvasRedraw = function (fn) {
+    canvasRedraws.push(fn);
+  };
   window.SciRedrawCanvases = function () {
     canvasRedraws.forEach((fn) => { try { fn(); } catch {} });
   };
@@ -1144,15 +1147,14 @@
     root.innerHTML = `
       <div class="studio-subbar">
         <div class="seg-track" role="tablist">
-          <button type="button" data-adv-sub="calc" class="seg-btn is-active">Analisi (f′, ∫, Zeri, ∑)</button>
-          <button type="button" data-adv-sub="complex" class="seg-btn">Numeri Complessi</button>
+          <button type="button" data-adv-sub="complex" class="seg-btn is-active">Numeri Complessi</button>
           <button type="button" data-adv-sub="stats" class="seg-btn">Statistica &amp; Regressione</button>
           <button type="button" data-adv-sub="num" class="seg-btn">Teoria dei Numeri</button>
         </div>
       </div>
 
-      <!-- SUB-PANE A: NUMERICAL CALCULUS -->
-      <div data-adv-pane="calc" class="sub-pane is-active">
+      <!-- SUB-PANE A: NUMERICAL CALCULUS (kept hidden; full suite lives in Analisi 1-4) -->
+      <div data-adv-pane="calc" class="sub-pane" style="display:none">
         <div class="card-shell">
           <div class="pane-header flex-wrap-gap">
             <div class="angle-group">
@@ -1189,7 +1191,7 @@
       </div>
 
       <!-- SUB-PANE B: COMPLEX NUMBERS -->
-      <div data-adv-pane="complex" class="sub-pane">
+      <div data-adv-pane="complex" class="sub-pane is-active">
         <div class="adv-grid-2">
           <div class="card-shell">
             <span class="pane-label">Operazioni in ℂ (a + bi)</span>
@@ -1675,6 +1677,8 @@
       equations: document.getElementById('studioEquations'),
       matrices: document.getElementById('studioMatrices'),
       converters: document.getElementById('studioConverters'),
+      analisi: document.getElementById('studioAnalisi'),
+      formulas: document.getElementById('studioFormulas'),
       advanced: document.getElementById('studioAdvanced'),
     };
     const mobileCalcNav = document.getElementById('mobileCalcNav');

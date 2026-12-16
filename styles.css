@@ -1349,3 +1349,65 @@ body {
   width: 100%;
   height: 40px;
 }
+
+/* =========================================================================
+   Formulario Analisi 1-4 — Searchable Reference Tables
+   ========================================================================= */
+.formula-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.formula-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.formula-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.formula-table th {
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--fg-muted);
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+}
+
+.formula-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.formula-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.formula-table tbody tr:hover {
+  background: var(--well);
+}
+
+.f-col-expr {
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.f-col-res {
+  font-weight: 650;
+  color: var(--primary);
+}
+
+.f-col-note {
+  font-size: 0.78rem;
+  color: var(--fg-muted);
+}
