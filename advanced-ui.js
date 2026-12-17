@@ -87,11 +87,16 @@
           </div>
 
           <div class="card-shell">
-            <div class="pane-header">
+            <div class="pane-header flex-wrap-gap">
               <span class="pane-label">Grafico del polinomio P(x)</span>
-              <span id="eqPlotBadge" class="mini-tag mono">Radici reali evidenziate</span>
+              <div class="flex-row-gap">
+                <span id="eqPlotBadge" class="mini-tag mono">Trascina o passa il cursore</span>
+                <button type="button" id="eqZoomIn" class="pill-btn pill-outlined mono" title="Zoom avanti">+</button>
+                <button type="button" id="eqZoomOut" class="pill-btn pill-outlined mono" title="Zoom indietro">−</button>
+                <button type="button" id="eqZoomReset" class="pill-btn pill-outlined mono" title="Ripristina vista">Auto</button>
+              </div>
             </div>
-            <div id="eqCanvasWrap" class="canvas-wrap canvas-wrap-sm">
+            <div id="eqCanvasWrap" class="canvas-wrap canvas-wrap-graph">
               <canvas id="eqCanvas"></canvas>
             </div>
             <div id="eqDetailsGrid" class="metrics-grid"></div>
@@ -139,7 +144,9 @@
     const eqDetailsGrid = document.getElementById('eqDetailsGrid');
     const eqCanvas = document.getElementById('eqCanvas');
     const eqCanvasWrap = document.getElementById('eqCanvasWrap');
-    const eqCtx = eqCanvas.getContext('2d');
+    const eqPlotBadge = document.getElementById('eqPlotBadge');
+    const polyView = { minX: -6, maxX: 6, minY: -10, maxY: 10, custom: false, hoverPx: null, dragging: false, startPx: 0, startPy: 0, origBounds: null };
+    let lastEqCoeffs = [1, -5, 6];
 
     const EQ_PRESETS = {
       1: { real: [2, -7], complex: [3, 12] },
@@ -189,98 +196,196 @@
       return (parts.length ? parts.join('') : '0') + ' = 0';
     }
 
-    function drawPolyCanvas() {
-      const rect = eqCanvasWrap.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.floor(rect.width), h = Math.floor(rect.height);
-      eqCanvas.width = Math.floor(w * dpr);
-      eqCanvas.height = Math.floor(h * dpr);
-      eqCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      eqCtx.clearRect(0, 0, w, h);
+    function computePolyAutoBounds(fn, coeffs, realRoots) {
+      const interestingX = realRoots.slice();
+      interestingX.push(0);
+      // Include critical points (vertex for deg 2, local extrema & inflection for deg 3)
+      if (degree === 2 && Math.abs(coeffs[0]) > 1e-12) {
+        interestingX.push(-coeffs[1] / (2 * coeffs[0]));
+      } else if (degree === 3 && Math.abs(coeffs[0]) > 1e-12) {
+        const a = coeffs[0], b = coeffs[1], c = coeffs[2];
+        interestingX.push(-b / (3 * a)); // inflection
+        const disc = b * b - 3 * a * c;
+        if (disc >= 0) {
+          interestingX.push((-b + Math.sqrt(disc)) / (3 * a));
+          interestingX.push((-b - Math.sqrt(disc)) / (3 * a));
+        }
+      }
+      const loX = Math.min(...interestingX);
+      const hiX = Math.max(...interestingX);
+      const spanX = Math.max(hiX - loX, 4);
+      const minX = loX - spanX * 0.45;
+      const maxX = hiX + spanX * 0.45;
 
-      if (!lastPolyResult || !lastPolyResult.evalPoly) return;
+      // Sample interior points + interesting points for clean Y bounds without cubic edge blow-up
+      const keyYs = [0];
+      interestingX.forEach((x) => { const y = fn(x); if (Number.isFinite(y)) keyYs.push(y); });
+      const innerStart = loX - spanX * 0.2;
+      const innerEnd = hiX + spanX * 0.2;
+      for (let i = 0; i <= 40; i++) {
+        const y = fn(innerStart + (i / 40) * (innerEnd - innerStart));
+        if (Number.isFinite(y)) keyYs.push(y);
+      }
+      let minY = Math.min(...keyYs);
+      let maxY = Math.max(...keyYs);
+      const spanY = Math.max(maxY - minY, 4);
+      minY -= spanY * 0.22;
+      maxY += spanY * 0.22;
+      return { minX, maxX, minY, maxY };
+    }
+
+    function drawPolyCanvas() {
+      const C = window.SciChart;
+      const hi = C.setupHiDPI(eqCanvas, eqCanvasWrap);
+      if (!hi || !lastPolyResult || !lastPolyResult.evalPoly) return;
+      const { ctx, w, h } = hi;
       const fn = lastPolyResult.evalPoly;
       const realRoots = lastPolyResult.roots.filter((r) => Math.abs(r.im) < 1e-9).map((r) => r.re);
 
-      let minX = -6, maxX = 6;
-      if (realRoots.length) {
-        const lo = Math.min(...realRoots);
-        const hi = Math.max(...realRoots);
-        const span = Math.max(hi - lo, 4);
-        minX = lo - span * 0.55;
-        maxX = hi + span * 0.55;
+      if (!polyView.custom) {
+        const auto = computePolyAutoBounds(fn, lastEqCoeffs, realRoots);
+        polyView.minX = auto.minX; polyView.maxX = auto.maxX;
+        polyView.minY = auto.minY; polyView.maxY = auto.maxY;
       }
 
-      const samples = 240;
-      const ys = [];
-      for (let i = 0; i <= samples; i++) {
-        const x = minX + (i / samples) * (maxX - minX);
-        ys.push(fn(x));
+      const frame = C.drawCartesianFrame(ctx, w, h, polyView, { xLabel: 'x', yLabel: 'P(x)' });
+      const pal = frame.pal;
+
+      const N = Math.max(260, Math.floor(frame.plotW * 1.4));
+      const pts = [];
+      for (let i = 0; i <= N; i++) {
+        const x = polyView.minX + (i / N) * (polyView.maxX - polyView.minX);
+        pts.push({ x, y: fn(x) });
       }
-      let minY = Math.min(0, ...ys);
-      let maxY = Math.max(0, ...ys);
-      const yPad = Math.max((maxY - minY) * 0.14, 2);
-      minY -= yPad;
-      maxY += yPad;
+      C.plotSampledSeries(ctx, frame, pts, { color: pal.primary, width: 2.5, fill: true });
 
-      const toX = (x) => ((x - minX) / (maxX - minX)) * w;
-      const toY = (y) => h - ((y - minY) / (maxY - minY)) * h;
-
-      const cBorder = cssVar('--border-strong', cssVar('--border', '#555'));
-      const cMuted = cssVar('--fg-muted', cssVar('--muted-foreground', '#888'));
-      const cCurve = cssVar('--curve-color', cssVar('--chart-1', cssVar('--primary', '#6366f1')));
-      const cRoot = cssVar('--success', '#10b981');
-      const cCard = cssVar('--surface', cssVar('--card', '#111'));
-
-      // Axes
-      eqCtx.save();
-      eqCtx.strokeStyle = cBorder;
-      eqCtx.lineWidth = 1.2;
-      const y0 = toY(0), x0 = toX(0);
-      if (y0 >= 0 && y0 <= h) { eqCtx.beginPath(); eqCtx.moveTo(0, y0); eqCtx.lineTo(w, y0); eqCtx.stroke(); }
-      if (x0 >= 0 && x0 <= w) { eqCtx.beginPath(); eqCtx.moveTo(x0, 0); eqCtx.lineTo(x0, h); eqCtx.stroke(); }
-      eqCtx.restore();
-
-      // Curve
-      eqCtx.save();
-      eqCtx.strokeStyle = cCurve;
-      eqCtx.lineWidth = 2.4;
-      eqCtx.beginPath();
-      for (let i = 0; i <= samples; i++) {
-        const x = minX + (i / samples) * (maxX - minX);
-        const px = toX(x), py = toY(ys[i]);
-        if (i === 0) eqCtx.moveTo(px, py);
-        else eqCtx.lineTo(px, py);
+      // Special points: Vertex / Local Extrema / Inflection
+      const specials = [];
+      if (degree === 2 && Math.abs(lastEqCoeffs[0]) > 1e-12) {
+        const vx = -lastEqCoeffs[1] / (2 * lastEqCoeffs[0]);
+        specials.push({ x: vx, y: fn(vx), tag: `V(${fmt(vx, 2)}, ${fmt(fn(vx), 2)})` });
+      } else if (degree === 3 && Math.abs(lastEqCoeffs[0]) > 1e-12) {
+        const a = lastEqCoeffs[0], b = lastEqCoeffs[1], c = lastEqCoeffs[2];
+        const disc = b * b - 3 * a * c;
+        if (disc > 1e-9) {
+          const e1 = (-b - Math.sqrt(disc)) / (3 * a);
+          const e2 = (-b + Math.sqrt(disc)) / (3 * a);
+          specials.push({ x: e1, y: fn(e1), tag: `E₁(${fmt(e1, 2)}, ${fmt(fn(e1), 2)})` });
+          specials.push({ x: e2, y: fn(e2), tag: `E₂(${fmt(e2, 2)}, ${fmt(fn(e2), 2)})` });
+        }
       }
-      eqCtx.stroke();
-      eqCtx.restore();
 
-      // Real Root Dots + Labels
-      eqCtx.save();
-      eqCtx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      realRoots.forEach((rx) => {
-        const px = toX(rx), py = toY(0);
-        eqCtx.fillStyle = cRoot;
-        eqCtx.strokeStyle = cCard;
-        eqCtx.lineWidth = 2;
-        eqCtx.beginPath();
-        eqCtx.arc(px, py, 5.5, 0, Math.PI * 2);
-        eqCtx.fill();
-        eqCtx.stroke();
+      const pillBounds = { minX: frame.padL + 4, maxX: frame.padL + frame.plotW - 4, minY: frame.padT + 4, maxY: frame.padT + frame.plotH - 4 };
 
-        eqCtx.fillStyle = cMuted;
-        eqCtx.textAlign = 'center';
-        eqCtx.fillText(fmt(rx, 2), Math.min(Math.max(px, 24), w - 24), py > 24 ? py - 10 : py + 18);
+      // Draw extrema diamonds
+      specials.forEach((sp) => {
+        const px = frame.toX(sp.x), py = frame.toY(sp.y);
+        if (px < frame.padL || px > frame.padL + frame.plotW || py < frame.padT || py > frame.padT + frame.plotH) return;
+        ctx.save();
+        ctx.fillStyle = pal.warning;
+        ctx.strokeStyle = pal.card;
+        ctx.lineWidth = 2;
+        ctx.translate(px, py);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillRect(-4.5, -4.5, 9, 9);
+        ctx.strokeRect(-4.5, -4.5, 9, 9);
+        ctx.restore();
       });
-      eqCtx.restore();
+
+      // Draw real roots with non-overlapping pills
+      const placedRootXs = [];
+      realRoots.forEach((rx, idx) => {
+        const px = frame.toX(rx), py = frame.toY(0);
+        if (px < frame.padL - 4 || px > frame.padL + frame.plotW + 4 || py < frame.padT - 4 || py > frame.padT + frame.plotH + 4) return;
+        ctx.save();
+        ctx.fillStyle = pal.success;
+        ctx.strokeStyle = pal.card;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+
+        const tooClose = placedRootXs.some((prev) => Math.abs(prev - px) < 62);
+        const yOff = tooClose ? (idx % 2 === 0 ? -24 : 24) : -19;
+        placedRootXs.push(px);
+        C.drawPill(ctx, `x=${fmt(rx, 2)}`, px, py + yOff, { color: pal.success, border: pal.success, bounds: pillBounds });
+      });
+
+      const legendItems = [{ label: 'P(x)', color: pal.primary }];
+      if (realRoots.length) legendItems.push({ label: 'Radici', color: pal.success, dot: true });
+      if (specials.length) legendItems.push({ label: degree === 2 ? 'Vertice' : 'Estremi', color: pal.warning, dot: true });
+      C.drawLegend(ctx, legendItems, w);
+
+      // Hover crosshair
+      if (polyView.hoverPx !== null && polyView.hoverPx >= frame.padL && polyView.hoverPx <= frame.padL + frame.plotW) {
+        const hx = frame.toMathX(polyView.hoverPx);
+        const hy = fn(hx);
+        const py = frame.toY(hy);
+        C.drawCrosshair(ctx, frame, polyView.hoverPx, py, pal.primary);
+        C.drawPill(ctx, `x = ${fmt(hx, 3)} · P(x) = ${fmt(hy, 3)}`, frame.padL + 115, 18, { bounds: { minX: 8, maxX: w - 8, minY: 4, maxY: 34 } });
+      }
     }
 
-    canvasRedraws.push(drawPolyCanvas);
+    window.SciChart.observeCanvas(eqCanvasWrap, drawPolyCanvas);
+
+    eqCanvas.addEventListener('pointerdown', (e) => {
+      polyView.dragging = true;
+      polyView.custom = true;
+      polyView.startPx = e.clientX;
+      polyView.startPy = e.clientY;
+      polyView.origBounds = { minX: polyView.minX, maxX: polyView.maxX, minY: polyView.minY, maxY: polyView.maxY };
+      eqCanvas.setPointerCapture(e.pointerId);
+    });
+    eqCanvas.addEventListener('pointermove', (e) => {
+      const rect = eqCanvas.getBoundingClientRect();
+      polyView.hoverPx = e.clientX - rect.left;
+      if (polyView.dragging && polyView.origBounds) {
+        const plotW = Math.max(40, rect.width - 70);
+        const plotH = Math.max(40, rect.height - 68);
+        const dx = ((e.clientX - polyView.startPx) / plotW) * (polyView.origBounds.maxX - polyView.origBounds.minX);
+        const dy = ((e.clientY - polyView.startPy) / plotH) * (polyView.origBounds.maxY - polyView.origBounds.minY);
+        polyView.minX = polyView.origBounds.minX - dx;
+        polyView.maxX = polyView.origBounds.maxX - dx;
+        polyView.minY = polyView.origBounds.minY + dy;
+        polyView.maxY = polyView.origBounds.maxY + dy;
+      }
+      drawPolyCanvas();
+    });
+    eqCanvas.addEventListener('pointerup', () => { polyView.dragging = false; });
+    eqCanvas.addEventListener('pointerleave', () => { polyView.dragging = false; polyView.hoverPx = null; drawPolyCanvas(); });
+    eqCanvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      polyView.custom = true;
+      const f = e.deltaY < 0 ? 0.84 : 1.18;
+      const cx = (polyView.minX + polyView.maxX) / 2, cy = (polyView.minY + polyView.maxY) / 2;
+      const rx = ((polyView.maxX - polyView.minX) / 2) * f, ry = ((polyView.maxY - polyView.minY) / 2) * f;
+      polyView.minX = cx - rx; polyView.maxX = cx + rx; polyView.minY = cy - ry; polyView.maxY = cy + ry;
+      drawPolyCanvas();
+    }, { passive: false });
+
+    document.getElementById('eqZoomIn').addEventListener('click', () => {
+      polyView.custom = true;
+      const cx = (polyView.minX + polyView.maxX) / 2, cy = (polyView.minY + polyView.maxY) / 2;
+      const rx = (polyView.maxX - polyView.minX) * 0.36, ry = (polyView.maxY - polyView.minY) * 0.36;
+      polyView.minX = cx - rx; polyView.maxX = cx + rx; polyView.minY = cy - ry; polyView.maxY = cy + ry;
+      drawPolyCanvas();
+    });
+    document.getElementById('eqZoomOut').addEventListener('click', () => {
+      polyView.custom = true;
+      const cx = (polyView.minX + polyView.maxX) / 2, cy = (polyView.minY + polyView.maxY) / 2;
+      const rx = (polyView.maxX - polyView.minX) * 0.72, ry = (polyView.maxY - polyView.minY) * 0.72;
+      polyView.minX = cx - rx; polyView.maxX = cx + rx; polyView.minY = cy - ry; polyView.maxY = cy + ry;
+      drawPolyCanvas();
+    });
+    document.getElementById('eqZoomReset').addEventListener('click', () => {
+      polyView.custom = false;
+      drawPolyCanvas();
+    });
 
     function solvePoly() {
       try {
         const c = readEqCoeffs();
+        lastEqCoeffs = c;
+        polyView.custom = false;
         eqFormulaPreview.textContent = formatPolyFormula(c);
         const res = degree === 1
           ? Adv.solveLinear(c[0], c[1])
@@ -790,12 +895,12 @@
           </div>
 
           <div class="card-shell">
-            <div class="pane-header">
-              <span class="pane-label">Cerchio Goniometrico</span>
+            <div class="pane-header flex-wrap-gap">
+              <span class="pane-label">Cerchio Goniometrico interattivo</span>
               <span id="angQuadBadge" class="mini-tag">I quadrante</span>
             </div>
-            <div id="angCanvasWrap" class="canvas-wrap canvas-wrap-sm">
-              <canvas id="angCanvas"></canvas>
+            <div id="angCanvasWrap" class="canvas-wrap canvas-wrap-graph">
+              <canvas id="angCanvas" style="cursor:grab"></canvas>
             </div>
             <div id="angTrigGrid" class="metrics-grid"></div>
           </div>
@@ -953,89 +1058,182 @@
     const angTrigGrid = document.getElementById('angTrigGrid');
     const angCanvas = document.getElementById('angCanvas');
     const angCanvasWrap = document.getElementById('angCanvasWrap');
-    const angCtx = angCanvas.getContext('2d');
+    let angDragging = false;
 
     function drawUnitCircle() {
-      const rect = angCanvasWrap.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.floor(rect.width), h = Math.floor(rect.height);
-      angCanvas.width = Math.floor(w * dpr);
-      angCanvas.height = Math.floor(h * dpr);
-      angCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      angCtx.clearRect(0, 0, w, h);
+      const C = window.SciChart;
+      const hi = C.setupHiDPI(angCanvas, angCanvasWrap);
+      if (!hi) return;
+      const { ctx, w, h } = hi;
+      const pal = C.getPalette();
 
-      const cx = w / 2, cy = h / 2;
-      const R = Math.min(w, h) * 0.36;
+      const cx = w / 2;
+      const cy = h / 2 + 12;
+      const R = Math.max(46, Math.min(w * 0.34, (h - 70) * 0.44));
       const rad = currentAngle.rad;
-      const px = cx + R * Math.cos(rad);
-      const py = cy - R * Math.sin(rad);
+      const normRad = (currentAngle.normDeg * Math.PI) / 180;
+      const cosV = Math.cos(rad);
+      const sinV = Math.sin(rad);
+      const px = cx + R * cosV;
+      const py = cy - R * sinV;
 
-      const cBorder = cssVar('--border-strong', cssVar('--border', '#555'));
-      const cMuted = cssVar('--fg-muted', cssVar('--muted-foreground', '#888'));
-      const cPrimary = cssVar('--curve-color', cssVar('--chart-1', cssVar('--primary', '#6366f1')));
-      const cSin = cssVar('--danger', cssVar('--error', '#fb7185'));
-      const cCos = cssVar('--success', '#34d399');
-      const cCard = cssVar('--surface', cssVar('--card', '#111'));
+      // Subtle 45° radial guidelines
+      ctx.save();
+      ctx.strokeStyle = pal.grid;
+      ctx.globalAlpha = 0.4;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      for (let d = 0; d < 180; d += 45) {
+        const a = (d * Math.PI) / 180;
+        ctx.beginPath();
+        ctx.moveTo(cx - R * Math.cos(a), cy + R * Math.sin(a));
+        ctx.lineTo(cx + R * Math.cos(a), cy - R * Math.sin(a));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
 
-      // Axes
-      angCtx.save();
-      angCtx.strokeStyle = cBorder;
-      angCtx.lineWidth = 1;
-      angCtx.beginPath(); angCtx.moveTo(cx - R - 24, cy); angCtx.lineTo(cx + R + 24, cy); angCtx.stroke();
-      angCtx.beginPath(); angCtx.moveTo(cx, cy - R - 24); angCtx.lineTo(cx, cy + R + 24); angCtx.stroke();
+      // Axes with arrowheads
+      C.drawArrow(ctx, cx - R - 28, cy, cx + R + 32, cy, pal.border, 1.3, 8);
+      C.drawArrow(ctx, cx, cy + R + 24, cx, cy - R - 28, pal.border, 1.3, 8);
 
-      // Unit Circle
-      angCtx.strokeStyle = cMuted;
-      angCtx.lineWidth = 1.5;
-      angCtx.beginPath(); angCtx.arc(cx, cy, R, 0, Math.PI * 2); angCtx.stroke();
+      // Protractor tick marks every 15° around unit circle
+      for (let d = 0; d < 360; d += 15) {
+        const a = (d * Math.PI) / 180;
+        const major = d % 45 === 0;
+        const rIn = R - (major ? 6 : 3);
+        const rOut = R + (major ? 4 : 2);
+        ctx.strokeStyle = major ? pal.muted : pal.grid;
+        ctx.lineWidth = major ? 1.4 : 1;
+        ctx.beginPath();
+        ctx.moveTo(cx + rIn * Math.cos(a), cy - rIn * Math.sin(a));
+        ctx.lineTo(cx + rOut * Math.cos(a), cy - rOut * Math.sin(a));
+        ctx.stroke();
+      }
+
+      // Unit circle rim
+      ctx.strokeStyle = pal.muted;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+      // Right triangle soft fill
+      ctx.fillStyle = pal.primary;
+      ctx.globalAlpha = 0.08;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy); ctx.lineTo(px, cy); ctx.lineTo(px, py); ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
 
       // Angle sector arc
-      angCtx.fillStyle = cPrimary;
-      angCtx.globalAlpha = 0.16;
-      angCtx.beginPath();
-      angCtx.moveTo(cx, cy);
-      const normRad = (currentAngle.normDeg * Math.PI) / 180;
-      angCtx.arc(cx, cy, R * 0.34, 0, -normRad, true);
-      angCtx.closePath();
-      angCtx.fill();
-      angCtx.globalAlpha = 1;
+      if (currentAngle.normDeg > 0.2) {
+        ctx.fillStyle = pal.primary;
+        ctx.globalAlpha = 0.18;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, R * 0.3, 0, -normRad, true);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
 
-      // cos projection (horizontal)
-      angCtx.strokeStyle = cCos;
-      angCtx.lineWidth = 2.5;
-      angCtx.beginPath(); angCtx.moveTo(cx, cy); angCtx.lineTo(px, cy); angCtx.stroke();
+        ctx.strokeStyle = pal.primary;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R * 0.3, 0, -normRad, true);
+        ctx.stroke();
+      }
 
-      // sin projection (vertical)
-      angCtx.strokeStyle = cSin;
-      angCtx.lineWidth = 2.5;
-      angCtx.beginPath(); angCtx.moveTo(px, cy); angCtx.lineTo(px, py); angCtx.stroke();
+      // Tangent line at x = +1 when |tan| <= 2.4
+      if (currentAngle.tan !== null && Math.abs(currentAngle.tan) <= 2.4) {
+        const tx = cx + R;
+        const ty = cy - R * currentAngle.tan;
+        ctx.save();
+        ctx.strokeStyle = pal.warning;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath(); ctx.moveTo(tx, cy); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.fillStyle = pal.warning;
+        ctx.beginPath(); ctx.arc(tx, ty, 3.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
 
-      // Radius vector
-      angCtx.strokeStyle = cPrimary;
-      angCtx.lineWidth = 2.5;
-      angCtx.beginPath(); angCtx.moveTo(cx, cy); angCtx.lineTo(px, py); angCtx.stroke();
+      // Right angle marker at (px, cy)
+      if (Math.abs(cosV) > 0.14 && Math.abs(sinV) > 0.14) {
+        const sq = 8;
+        const sx = cosV > 0 ? -sq : sq;
+        const sy = sinV > 0 ? -sq : sq;
+        ctx.strokeStyle = pal.muted;
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px + sx, cy); ctx.lineTo(px + sx, cy + sy); ctx.lineTo(px, cy + sy);
+        ctx.stroke();
+      }
 
-      // Point on circle
-      angCtx.fillStyle = cPrimary;
-      angCtx.strokeStyle = cCard;
-      angCtx.lineWidth = 2;
-      angCtx.beginPath(); angCtx.arc(px, py, 5.5, 0, Math.PI * 2); angCtx.fill(); angCtx.stroke();
+      // cos(θ) horizontal leg
+      ctx.strokeStyle = pal.success;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(px, cy); ctx.stroke();
 
-      // Labels (>=12px)
-      angCtx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      angCtx.fillStyle = cMuted;
-      angCtx.textAlign = 'left';
-      angCtx.fillText('0°', cx + R + 6, cy + 4);
-      angCtx.textAlign = 'center';
-      angCtx.fillText('90°', cx, cy - R - 8);
-      angCtx.textAlign = 'right';
-      angCtx.fillText('180°', cx - R - 6, cy + 4);
-      angCtx.textAlign = 'center';
-      angCtx.fillText('270°', cx, cy + R + 16);
-      angCtx.restore();
+      // sin(θ) vertical leg
+      ctx.strokeStyle = pal.danger;
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(px, cy); ctx.lineTo(px, py); ctx.stroke();
+
+      // Radius vector r = 1
+      C.drawArrow(ctx, cx, cy, px, py, pal.primary, 2.6, 9);
+
+      // Interactive draggable handle
+      ctx.fillStyle = pal.primary;
+      ctx.strokeStyle = pal.card;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(px, py, 6.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Cardinal angle labels (>= 12px)
+      ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = pal.muted;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'left'; ctx.fillText('0°', cx + R + 10, cy - 12);
+      ctx.textAlign = 'center'; ctx.fillText('90° (π/2)', cx, cy - R - 18);
+      ctx.textAlign = 'right'; ctx.fillText('180° (π)', cx - R - 10, cy - 12);
+      ctx.textAlign = 'center'; ctx.fillText('270°', cx, cy + R + 16);
+      ctx.restore();
+
+      // Floating HUD & Legend
+      const angleLabel = `θ = ${fmt(currentAngle.deg, 1)}°` + (currentAngle.exactPi ? ` (${currentAngle.exactPi})` : '');
+      C.drawPill(ctx, `${angleLabel} · Trascina`, 96, 18, { bounds: { minX: 8, maxX: w - 8, minY: 4, maxY: 34 } });
+      C.drawLegend(ctx, [
+        { label: `cos ${fmt(currentAngle.cos, 2)}`, color: pal.success },
+        { label: `sin ${fmt(currentAngle.sin, 2)}`, color: pal.danger },
+        { label: 'tan', color: pal.warning },
+      ], w);
     }
-    canvasRedraws.push(drawUnitCircle);
+
+    window.SciChart.observeCanvas(angCanvasWrap, drawUnitCircle);
+
+    function setAngleFromPointer(e) {
+      const rect = angCanvas.getBoundingClientRect();
+      const x = e.clientX - rect.left - rect.width / 2;
+      const y = -(e.clientY - rect.top - (rect.height / 2 + 12));
+      let deg = (Math.atan2(y, x) * 180) / Math.PI;
+      if (deg < 0) deg += 360;
+      // Gentle snap within 1.5° of multiples of 15°
+      const nearest15 = Math.round(deg / 15) * 15;
+      if (Math.abs(deg - nearest15) < 1.8) deg = nearest15 % 360;
+      updateAngleUI(Adv.convertAngle(Math.round(deg * 10) / 10, 'DEG'), null);
+    }
+    angCanvas.addEventListener('pointerdown', (e) => {
+      angDragging = true;
+      angCanvas.style.cursor = 'grabbing';
+      angCanvas.setPointerCapture(e.pointerId);
+      setAngleFromPointer(e);
+    });
+    angCanvas.addEventListener('pointermove', (e) => { if (angDragging) setAngleFromPointer(e); });
+    angCanvas.addEventListener('pointerup', () => { angDragging = false; angCanvas.style.cursor = 'grab'; });
+    angCanvas.addEventListener('pointercancel', () => { angDragging = false; angCanvas.style.cursor = 'grab'; });
 
     function updateAngleUI(angObj, skipEl) {
       currentAngle = angObj;
@@ -1233,9 +1431,9 @@
           <div class="card-shell">
             <div class="pane-header">
               <span class="pane-label">Piano di Argand-Gauss</span>
-              <span class="mini-tag mono">z₁ · z₂ · Risultato</span>
+              <span class="mini-tag mono">Vettori &amp; coordinate polari</span>
             </div>
-            <div id="argandWrap" class="canvas-wrap canvas-wrap-sm">
+            <div id="argandWrap" class="canvas-wrap canvas-wrap-graph">
               <canvas id="argandCanvas"></canvas>
             </div>
             <div id="complexPolarGrid" class="metrics-grid"></div>
@@ -1440,58 +1638,137 @@
     const complexPolarGrid = document.getElementById('complexPolarGrid');
     const argandCanvas = document.getElementById('argandCanvas');
     const argandWrap = document.getElementById('argandWrap');
-    const argCtx = argandCanvas.getContext('2d');
+    let argHover = null;
 
     function drawArgand() {
-      const rect = argandWrap.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.floor(rect.width), h = Math.floor(rect.height);
-      argandCanvas.width = Math.floor(w * dpr);
-      argandCanvas.height = Math.floor(h * dpr);
-      argCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      argCtx.clearRect(0, 0, w, h);
+      const C = window.SciChart;
+      const hi = C.setupHiDPI(argandCanvas, argandWrap);
+      if (!hi) return;
+      const { ctx, w, h } = hi;
 
-      const pts = [lastZ1, lastZ2, lastZRes].filter((z) => z && Number.isFinite(z.re) && Number.isFinite(z.im));
-      const maxR = Math.max(2, ...pts.map((z) => Math.max(Math.abs(z.re), Math.abs(z.im)))) * 1.3;
-      const scale = Math.min(w, h) / (2 * maxR);
-      const cx = w / 2, cy = h / 2;
-      const toX = (re) => cx + re * scale;
-      const toY = (im) => cy - im * scale;
+      const showZ2 = ['add', 'sub', 'mul', 'div'].includes(cOp);
+      const activePts = [lastZ1, ...(showZ2 ? [lastZ2] : []), lastZRes].filter((z) => z && Number.isFinite(z.re) && Number.isFinite(z.im));
+      const maxMod = Math.max(2, ...activePts.map((z) => Math.max(Math.abs(z.re), Math.abs(z.im), Math.hypot(z.re, z.im) * 0.92)));
+      const padL = 52, padR = 18, padT = 36, padB = 30;
+      const plotW = Math.max(40, w - padL - padR);
+      const plotH = Math.max(40, h - padT - padB);
+      // Enforce true 1:1 square aspect ratio in complex plane
+      const halfSpanY = maxMod * 1.25;
+      const halfSpanX = halfSpanY * (plotW / plotH);
+      const step = C.niceStep(halfSpanY * 2, Math.max(4, Math.floor(plotH / 52)));
 
-      const cBorder = cssVar('--border-strong', cssVar('--border', '#555'));
-      const cMuted = cssVar('--fg-muted', cssVar('--muted-foreground', '#888'));
-      const c1 = cssVar('--chart-2', '#38bdf8');
-      const c2 = cssVar('--warning', '#f59e0b');
-      const cRes = cssVar('--curve-color', cssVar('--chart-1', cssVar('--primary', '#6366f1')));
+      const frame = C.drawCartesianFrame(ctx, w, h, { minX: -halfSpanX, maxX: halfSpanX, minY: -halfSpanY, maxY: halfSpanY }, {
+        padL, padR, padT, padB,
+        xStep: step,
+        yStep: step,
+        xLabel: 'Re(z)',
+        yLabel: 'Im(z)',
+        yTickFmt: (v) => (Math.abs(v) < 1e-10 ? '0' : `${C.formatTick(v)}i`),
+      });
+      const pal = frame.pal;
+      const ox = frame.toX(0), oy = frame.toY(0);
+      const pxPerUnit = frame.plotH / (halfSpanY * 2);
 
-      argCtx.save();
-      argCtx.strokeStyle = cBorder;
-      argCtx.lineWidth = 1;
-      argCtx.beginPath(); argCtx.moveTo(0, cy); argCtx.lineTo(w, cy); argCtx.stroke();
-      argCtx.beginPath(); argCtx.moveTo(cx, 0); argCtx.lineTo(cx, h); argCtx.stroke();
-      argCtx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      argCtx.fillStyle = cMuted;
-      argCtx.fillText('Re', w - 22, cy - 6);
-      argCtx.fillText('Im', cx + 6, 14);
+      // Concentric polar modulus rings & angle arc clipped inside plot
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(frame.padL, frame.padT, frame.plotW, frame.plotH);
+      ctx.clip();
 
-      function drawVec(z, color, label) {
-        if (!z) return;
-        const px = toX(z.re), py = toY(z.im);
-        argCtx.strokeStyle = color;
-        argCtx.fillStyle = color;
-        argCtx.lineWidth = 2.4;
-        argCtx.beginPath(); argCtx.moveTo(cx, cy); argCtx.lineTo(px, py); argCtx.stroke();
-        argCtx.beginPath(); argCtx.arc(px, py, 4.5, 0, Math.PI * 2); argCtx.fill();
-        argCtx.fillText(label, Math.min(Math.max(px + 7, 14), w - 34), Math.min(Math.max(py - 6, 14), h - 8));
+      ctx.strokeStyle = pal.border;
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 4]);
+      for (let r = step; r <= Math.hypot(halfSpanX, halfSpanY); r += step) {
+        ctx.beginPath(); ctx.arc(ox, oy, r * pxPerUnit, 0, Math.PI * 2); ctx.stroke();
+      }
+      // Modulus circle of result
+      const resMod = Math.hypot(lastZRes.re, lastZRes.im);
+      if (resMod > 1e-6) {
+        ctx.strokeStyle = pal.primary;
+        ctx.globalAlpha = 0.35;
+        ctx.beginPath(); ctx.arc(ox, oy, resMod * pxPerUnit, 0, Math.PI * 2); ctx.stroke();
+
+        // Shaded argument sector for result
+        const arg = Math.atan2(lastZRes.im, lastZRes.re);
+        const arcR = Math.min(34, resMod * pxPerUnit * 0.45);
+        ctx.fillStyle = pal.primary;
+        ctx.globalAlpha = 0.16;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(ox, oy);
+        ctx.arc(ox, oy, arcR, 0, -arg, arg > 0);
+        ctx.closePath();
+        ctx.fill();
       }
 
-      drawVec(lastZ1, c1, 'z₁');
-      if (['add', 'sub', 'mul', 'div'].includes(cOp)) drawVec(lastZ2, c2, 'z₂');
-      drawVec(lastZRes, cRes, 'Ris.');
-      argCtx.restore();
+      // Parallelogram construction guides for addition / subtraction
+      if (cOp === 'add') {
+        ctx.strokeStyle = pal.muted;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(frame.toX(lastZ1.re), frame.toY(lastZ1.im));
+        ctx.lineTo(frame.toX(lastZRes.re), frame.toY(lastZRes.im));
+        ctx.moveTo(frame.toX(lastZ2.re), frame.toY(lastZ2.im));
+        ctx.lineTo(frame.toX(lastZRes.re), frame.toY(lastZRes.im));
+        ctx.stroke();
+      } else if (cOp === 'sub') {
+        ctx.strokeStyle = pal.muted;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(frame.toX(lastZ2.re), frame.toY(lastZ2.im));
+        ctx.lineTo(frame.toX(lastZ1.re), frame.toY(lastZ1.im));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      const pillBounds = { minX: frame.padL + 4, maxX: frame.padL + frame.plotW - 4, minY: frame.padT + 4, maxY: frame.padT + frame.plotH - 4 };
+
+      function drawVec(z, color, label, width) {
+        if (!z) return;
+        const px = frame.toX(z.re), py = frame.toY(z.im);
+        C.drawArrow(ctx, ox, oy, px, py, color, width || 2.4, 10);
+        ctx.fillStyle = color;
+        ctx.strokeStyle = pal.card;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.arc(px, py, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        const offX = z.re >= 0 ? 22 : -22;
+        const offY = z.im >= 0 ? -14 : 16;
+        C.drawPill(ctx, label, px + offX, py + offY, { color, border: color, bounds: pillBounds });
+      }
+
+      drawVec(lastZ1, pal.secondary, 'z₁', 2.3);
+      if (showZ2) drawVec(lastZ2, pal.warning, 'z₂', 2.3);
+      drawVec(lastZRes, pal.primary, 'Ris.', 3.0);
+      ctx.restore();
+
+      const leg = [{ label: 'z₁', color: pal.secondary }];
+      if (showZ2) leg.push({ label: 'z₂', color: pal.warning });
+      leg.push({ label: 'Risultato', color: pal.primary });
+      C.drawLegend(ctx, leg, w);
+
+      if (argHover && argHover.px >= frame.padL && argHover.px <= frame.padL + frame.plotW && argHover.py >= frame.padT && argHover.py <= frame.padT + frame.plotH) {
+        const re = frame.toMathX(argHover.px);
+        const im = frame.toMathY(argHover.py);
+        const r = Math.hypot(re, im);
+        const deg = (Math.atan2(im, re) * 180) / Math.PI;
+        C.drawCrosshair(ctx, frame, argHover.px, argHover.py, pal.muted);
+        C.drawPill(ctx, `${Adv.fmtComplex(re, im)} · |z|=${fmt(r, 2)} ∠ ${fmt(deg, 1)}°`, frame.padL + 130, 18, { bounds: { minX: 8, maxX: w - 8, minY: 4, maxY: 34 } });
+      }
     }
-    canvasRedraws.push(drawArgand);
+
+    window.SciChart.observeCanvas(argandWrap, drawArgand);
+    argandCanvas.addEventListener('pointermove', (e) => {
+      const rect = argandCanvas.getBoundingClientRect();
+      argHover = { px: e.clientX - rect.left, py: e.clientY - rect.top };
+      drawArgand();
+    });
+    argandCanvas.addEventListener('pointerleave', () => { argHover = null; drawArgand(); });
 
     function runComplex() {
       try {

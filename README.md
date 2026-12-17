@@ -51,11 +51,12 @@ Oltre **120 formule** ricercabili istantaneamente con copia in un clic:
 
 ## Struttura del progetto
 
-- `index.html` — Interfaccia multi-modulo
-- `styles.css` — Design responsive con tema Scuro e Chiaro
+- `index.html` — Interfaccia multi-modulo responsive (ottimizzata per PC, tablet e mobile)
+- `styles.css` — Design adattivo fluido (`max-width: 1460px`) con tema Scuro e Chiaro
+- `chart-kit.js` — Motore grafico HiDPI condiviso (`ResizeObserver`, griglie cartesiane con tick e legende, crosshair interattivo)
 - `math-engine.js` — Parser AST ed evaluator multivariabile (`x, y, z, t, k`)
 - `advanced-math.js` — Equazioni, sistemi, matrici, basi, angoli, unità, complessi, statistica e teoria dei numeri
 - `analisi-engine.js` — Derivazione simbolica, limiti, Taylor, multivariata, EDO, Fourier, Laplace e catalogo Formulario
 - `app.js` — Controller della calcolatrice scientifica, cronologia e plotter 2D
-- `advanced-ui.js` — Controller UI per Equazioni, Sistemi, Matrici, Convertitori, Complessi e Statistica
-- `analisi-ui.js` — Controller UI per Analisi 1–4 e Formulario ricercabile
+- `advanced-ui.js` — Controller UI per Equazioni ($P(x)$ interattivo), Sistemi, Matrici, Convertitori (Cerchio Goniometrico interattivo), Complessi (Piano di Argand-Gauss) e Statistica
+- `analisi-ui.js` — Controller UI per Analisi 1–4 (EDO con campo di direzioni, Serie di Fourier interattiva) e Formulario ricercabile

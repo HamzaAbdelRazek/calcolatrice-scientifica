@@ -237,6 +237,7 @@
                 <label class="field-box"><span class="field-label">c (y)</span><input type="text" id="odeC" value="4" class="adv-input adv-input-sm mono" /></label>
                 <label class="field-box"><span class="field-label">y(0)</span><input type="text" id="odeY0" value="1" class="adv-input adv-input-sm mono" /></label>
                 <label class="field-box"><span class="field-label">y′(0)</span><input type="text" id="odeV0" value="0" class="adv-input adv-input-sm mono" /></label>
+                <label class="field-box"><span class="field-label">t max</span><input type="text" id="odeTMax" value="10" class="adv-input adv-input-sm mono" /></label>
               </div>
               <div class="action-row">
                 <button type="button" id="ode2Btn" class="key key-eq adv-btn-primary">Risolvi EDO</button>
@@ -264,7 +265,7 @@
             </div>
 
             <div id="odeOut" class="result-stack"></div>
-            <div id="odeCanvasWrap" class="canvas-wrap canvas-wrap-sm"><canvas id="odeCanvas"></canvas></div>
+            <div id="odeCanvasWrap" class="canvas-wrap canvas-wrap-graph"><canvas id="odeCanvas"></canvas></div>
           </div>
         </div>
       </div>
@@ -276,7 +277,10 @@
           <div class="card-shell">
             <div class="pane-header flex-wrap-gap">
               <span class="pane-label">Analisi 3 · Serie di Fourier su [−L, L]</span>
-              <span class="mini-tag mono">f(x) vs Sₙ(x)</span>
+              <div class="angle-group">
+                <button type="button" data-fspan="1" class="pill-btn">[−L, L]</button>
+                <button type="button" data-fspan="2" class="pill-btn is-active">[−2L, 2L]</button>
+              </div>
             </div>
             <div class="coeff-grid">
               <label class="field-box" style="grid-column:span 2">
@@ -284,7 +288,10 @@
                 <input type="text" id="fourExpr" value="x / abs(x)" class="adv-input mono" />
               </label>
               <label class="field-box"><span class="field-label">Semiperiodo L</span><input type="text" id="fourL" value="pi" class="adv-input mono" /></label>
-              <label class="field-box"><span class="field-label">Armoniche N</span><input type="number" id="fourN" value="7" min="1" max="25" class="adv-input mono" /></label>
+              <label class="field-box">
+                <span class="field-label">Armoniche N: <strong id="fourNVal" class="mono">7</strong></span>
+                <input type="range" id="fourN" value="7" min="1" max="25" class="adv-range" />
+              </label>
             </div>
             <div class="action-row">
               <button type="button" id="fourBtn" class="key key-eq adv-btn-primary">Calcola Fourier</button>
@@ -293,7 +300,7 @@
               <button type="button" data-f-ex="abs(x)|pi|6" class="pill-btn pill-outlined mono">Triangolare</button>
               <button type="button" data-f-ex="x^2|pi|5" class="pill-btn pill-outlined mono">Parabola x²</button>
             </div>
-            <div id="fourCanvasWrap" class="canvas-wrap canvas-wrap-sm"><canvas id="fourCanvas"></canvas></div>
+            <div id="fourCanvasWrap" class="canvas-wrap canvas-wrap-graph"><canvas id="fourCanvas"></canvas></div>
             <div id="fourOut" class="result-stack"></div>
           </div>
 
@@ -537,79 +544,122 @@
       runMultiVar(); runDoubleInt();
     }));
 
-    /* --- Analisi 2: ODE Solvers + Plot --- */
+    /* --- Analisi 2: ODE Solvers + Precision Plot & Slope Field --- */
     let odeMode = 'ode2';
     let lastOdePoints = [];
+    let lastOdeMeta = { xLabel: 't', yLabel: 'y(t)', ic: null, slopeFn: null };
+    let odeHoverPx = null;
     const ode2Pane = document.getElementById('ode2Pane');
     const ode1Pane = document.getElementById('ode1Pane');
     const odeOut = document.getElementById('odeOut');
     const odeCanvas = document.getElementById('odeCanvas');
     const odeWrap = document.getElementById('odeCanvasWrap');
-    const odeCtx = odeCanvas.getContext('2d');
-
-    function drawCurveCanvas(canvas, wrap, ctx, seriesList) {
-      const rect = wrap.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10 || !seriesList.length) return;
-      const dpr = window.devicePixelRatio || 1;
-      const w = Math.floor(rect.width), h = Math.floor(rect.height);
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-
-      const allPts = seriesList.flatMap((s) => s.pts).filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-      if (!allPts.length) return;
-      let minX = Math.min(...allPts.map((p) => p.x)), maxX = Math.max(...allPts.map((p) => p.x));
-      let minY = Math.min(...allPts.map((p) => p.y)), maxY = Math.max(...allPts.map((p) => p.y));
-      if (maxX - minX < 1e-9) { minX -= 1; maxX += 1; }
-      const yp = Math.max((maxY - minY) * 0.14, 0.5);
-      minY -= yp; maxY += yp;
-
-      const padL = 14, padR = 14, padT = 14, padB = 22;
-      const toX = (x) => padL + ((x - minX) / (maxX - minX)) * (w - padL - padR);
-      const toY = (y) => h - padB - ((y - minY) / (maxY - minY)) * (h - padT - padB);
-
-      const cB = cssVar('--border-strong', cssVar('--border', '#555'));
-      const cM = cssVar('--fg-muted', cssVar('--muted-foreground', '#888'));
-
-      ctx.save();
-      ctx.strokeStyle = cB; ctx.lineWidth = 1;
-      const y0 = toY(0), x0 = toX(0);
-      if (y0 >= padT && y0 <= h - padB) { ctx.beginPath(); ctx.moveTo(padL, y0); ctx.lineTo(w - padR, y0); ctx.stroke(); }
-      if (x0 >= padL && x0 <= w - padR) { ctx.beginPath(); ctx.moveTo(x0, padT); ctx.lineTo(x0, h - padB); ctx.stroke(); }
-
-      seriesList.forEach((s) => {
-        ctx.strokeStyle = s.color;
-        ctx.lineWidth = s.width || 2.3;
-        ctx.setLineDash(s.dash || []);
-        ctx.beginPath();
-        let started = false;
-        for (let i = 0; i < s.pts.length; i++) {
-          const p = s.pts[i];
-          if (!Number.isFinite(p.y)) { started = false; continue; }
-          const px = toX(p.x), py = toY(p.y);
-          if (started && i > 0 && Math.abs(py - toY(s.pts[i - 1].y)) > h * 0.75) started = false;
-          if (!started) { ctx.moveTo(px, py); started = true; }
-          else ctx.lineTo(px, py);
-        }
-        ctx.stroke();
-      });
-
-      ctx.setLineDash([]);
-      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillStyle = cM;
-      ctx.textAlign = 'left';
-      ctx.fillText(fmt(minX, 2), padL, h - 6);
-      ctx.textAlign = 'right';
-      ctx.fillText(fmt(maxX, 2), w - padR, h - 6);
-      ctx.restore();
-    }
 
     function drawOdeCanvas() {
-      const cPrimary = cssVar('--curve-color', cssVar('--chart-1', cssVar('--primary', '#6366f1')));
-      drawCurveCanvas(odeCanvas, odeWrap, odeCtx, [{ pts: lastOdePoints, color: cPrimary, width: 2.4 }]);
+      const C = window.SciChart;
+      const hi = C.setupHiDPI(odeCanvas, odeWrap);
+      if (!hi || !lastOdePoints.length) return;
+      const { ctx, w, h } = hi;
+
+      const valid = lastOdePoints.filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
+      if (!valid.length) return;
+
+      let minX = Math.min(...valid.map((p) => p.x));
+      let maxX = Math.max(...valid.map((p) => p.x));
+      if (maxX - minX < 1e-9) { minX -= 1; maxX += 1; }
+
+      // Guard Y bounds against runaway exponential growth so initial shape remains visible
+      const ys = valid.map((p) => p.y);
+      let minY = Math.min(0, ...ys);
+      let maxY = Math.max(0, ...ys);
+      const ySpan = Math.max(maxY - minY, 1.5);
+      minY -= ySpan * 0.14;
+      maxY += ySpan * 0.14;
+
+      const frame = C.drawCartesianFrame(ctx, w, h, { minX, maxX, minY, maxY }, {
+        xLabel: lastOdeMeta.xLabel,
+        yLabel: lastOdeMeta.yLabel,
+      });
+      const pal = frame.pal;
+
+      // Subtle Direction Field (Campo di Direzioni) for 1st-order RK4 y' = f(x, y)
+      if (lastOdeMeta.slopeFn) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(frame.padL, frame.padT, frame.plotW, frame.plotH);
+        ctx.clip();
+        ctx.strokeStyle = pal.muted;
+        ctx.globalAlpha = 0.36;
+        ctx.lineWidth = 1.15;
+        const cols = Math.max(10, Math.floor(frame.plotW / 32));
+        const rows = Math.max(6, Math.floor(frame.plotH / 28));
+        const pxPerX = frame.plotW / (maxX - minX);
+        const pxPerY = frame.plotH / (maxY - minY);
+        const segLen = 10;
+        for (let i = 0; i < cols; i++) {
+          const mx = minX + ((i + 0.5) / cols) * (maxX - minX);
+          const px = frame.toX(mx);
+          for (let j = 0; j < rows; j++) {
+            const my = minY + ((j + 0.5) / rows) * (maxY - minY);
+            const py = frame.toY(my);
+            let slope;
+            try { slope = lastOdeMeta.slopeFn(mx, my); } catch { continue; }
+            if (!Number.isFinite(slope)) continue;
+            const screenAngle = Math.atan2(-slope * pxPerY, pxPerX);
+            const dx = Math.cos(screenAngle) * segLen * 0.5;
+            const dy = Math.sin(screenAngle) * segLen * 0.5;
+            ctx.beginPath(); ctx.moveTo(px - dx, py - dy); ctx.lineTo(px + dx, py + dy); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      C.plotSampledSeries(ctx, frame, valid, { color: pal.primary, width: 2.5, fill: !lastOdeMeta.slopeFn });
+
+      // Initial condition glowing marker
+      if (lastOdeMeta.ic) {
+        const ix = frame.toX(lastOdeMeta.ic.x), iy = frame.toY(lastOdeMeta.ic.y);
+        if (ix >= frame.padL - 4 && ix <= frame.padL + frame.plotW + 4 && iy >= frame.padT - 4 && iy <= frame.padT + frame.plotH + 4) {
+          ctx.save();
+          ctx.fillStyle = pal.success;
+          ctx.strokeStyle = pal.card;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(ix, iy, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.restore();
+          C.drawPill(ctx, `(${fmt(lastOdeMeta.ic.x, 1)}, ${fmt(lastOdeMeta.ic.y, 2)})`, ix + 44, iy - 16, {
+            color: pal.success, border: pal.success,
+            bounds: { minX: frame.padL + 4, maxX: frame.padL + frame.plotW - 4, minY: frame.padT + 4, maxY: frame.padT + frame.plotH - 4 },
+          });
+        }
+      }
+
+      const leg = [{ label: lastOdeMeta.yLabel, color: pal.primary }];
+      if (lastOdeMeta.slopeFn) leg.push({ label: 'Campo direzioni', color: pal.muted });
+      leg.push({ label: 'Cond. iniziale', color: pal.success, dot: true });
+      C.drawLegend(ctx, leg, w);
+
+      // Hover Crosshair
+      if (odeHoverPx !== null && odeHoverPx >= frame.padL && odeHoverPx <= frame.padL + frame.plotW) {
+        const hx = frame.toMathX(odeHoverPx);
+        // Find nearest point by x
+        let best = valid[0], bestD = Infinity;
+        for (const p of valid) {
+          const d = Math.abs(p.x - hx);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+        const px = frame.toX(best.x), py = frame.toY(best.y);
+        C.drawCrosshair(ctx, frame, px, py, pal.primary);
+        C.drawPill(ctx, `${lastOdeMeta.xLabel} = ${fmt(best.x, 2)} · ${lastOdeMeta.yLabel} = ${fmt(best.y, 3)}`, frame.padL + 112, 18, { bounds: { minX: 8, maxX: w - 8, minY: 4, maxY: 34 } });
+      }
     }
-    registerRedraw(drawOdeCanvas);
+
+    window.SciChart.observeCanvas(odeWrap, drawOdeCanvas);
+    odeCanvas.addEventListener('pointermove', (e) => {
+      const rect = odeCanvas.getBoundingClientRect();
+      odeHoverPx = e.clientX - rect.left;
+      drawOdeCanvas();
+    });
+    odeCanvas.addEventListener('pointerleave', () => { odeHoverPx = null; drawOdeCanvas(); });
 
     function runODE2() {
       try {
@@ -618,6 +668,7 @@
         const c = parseNum(document.getElementById('odeC').value, 1);
         const y0 = parseNum(document.getElementById('odeY0').value, 1);
         const v0 = parseNum(document.getElementById('odeV0').value, 0);
+        const tMax = Math.max(0.5, Math.min(200, Math.abs(parseNum(document.getElementById('odeTMax').value, 10))));
         const r = An.solveODE2(a, b, c, y0, v0);
         odeOut.innerHTML = `
           <div class="status-banner status-success">${esc(r.caseLabel)} · ${esc(r.rootsText)}</div>
@@ -625,12 +676,13 @@
           <div class="root-card"><span class="root-label">Soluzione Cauchy (y(0)=${fmt(y0)}, y′(0)=${fmt(v0)})</span><span class="root-val mono" style="font-size:0.9rem">${esc(r.particularText)}</span></div>
         `;
         const pts = [];
-        for (let i = 0; i <= 200; i++) {
-          const t = (i / 200) * 10;
+        for (let i = 0; i <= 260; i++) {
+          const t = (i / 260) * tMax;
           const y = r.evalY(t);
           if (Number.isFinite(y) && Math.abs(y) < 1e6) pts.push({ x: t, y });
         }
         lastOdePoints = pts;
+        lastOdeMeta = { xLabel: 't', yLabel: 'y(t)', ic: { x: 0, y: y0 }, slopeFn: null };
         drawOdeCanvas();
       } catch (err) {
         odeOut.innerHTML = `<div class="status-banner status-danger">${esc(err.message)}</div>`;
@@ -639,19 +691,23 @@
 
     function runODE1() {
       try {
-        const r = An.solveODE1RK4(
-          document.getElementById('rkExpr').value.trim(),
-          parseNum(document.getElementById('rkX0').value, 0),
-          parseNum(document.getElementById('rkY0').value, 1),
-          parseNum(document.getElementById('rkXEnd').value, 10),
-          180,
-          'RAD'
-        );
+        const expr = document.getElementById('rkExpr').value.trim();
+        const x0 = parseNum(document.getElementById('rkX0').value, 0);
+        const y0 = parseNum(document.getElementById('rkY0').value, 1);
+        const xEnd = parseNum(document.getElementById('rkXEnd').value, 10);
+        const r = An.solveODE1RK4(expr, x0, y0, xEnd, 220, 'RAD');
         odeOut.innerHTML = `
-          <div class="status-banner status-success">Integrazione Runge-Kutta 4° ordine completata (passo h = ${esc(fmt(r.step))})</div>
-          <div class="root-card"><span class="root-label">Valore finale y(x_end)</span><span class="root-val mono">${esc(fmt(r.finalY))}</span></div>
+          <div class="status-banner status-success">Runge-Kutta 4° ordine completato (passo h = ${esc(fmt(r.step))})</div>
+          <div class="root-card"><span class="root-label">Valore finale y(${fmt(xEnd)})</span><span class="root-val mono">${esc(fmt(r.finalY))}</span></div>
         `;
+        const compiled = SciMath.compile(expr);
         lastOdePoints = r.pts;
+        lastOdeMeta = {
+          xLabel: 'x',
+          yLabel: 'y(x)',
+          ic: { x: x0, y: y0 },
+          slopeFn: (x, y) => compiled({ angleMode: 'RAD', x, y, t: x }),
+        };
         drawOdeCanvas();
       } catch (err) {
         odeOut.innerHTML = `<div class="status-banner status-danger">${esc(err.message)}</div>`;
@@ -678,39 +734,96 @@
       runODE1();
     }));
 
-    /* --- Analisi 3-4: Fourier Series + Canvas & Laplace --- */
+    /* --- Analisi 3-4: Fourier Series + Periodic Canvas & Harmonics Slider --- */
     let lastFourier = null;
+    let fourPeriods = 2;
+    let fourHoverPx = null;
     const fourCanvas = document.getElementById('fourCanvas');
     const fourWrap = document.getElementById('fourCanvasWrap');
-    const fourCtx = fourCanvas.getContext('2d');
     const fourOut = document.getElementById('fourOut');
+    const fourNSlider = document.getElementById('fourN');
+    const fourNVal = document.getElementById('fourNVal');
+
+    function wrapPeriodic(x, L) {
+      const P = 2 * L;
+      let u = ((x + L) % P + P) % P - L;
+      if (Math.abs(u) < 1e-9) u = x >= 0 ? 1e-6 : -1e-6;
+      return u;
+    }
 
     function drawFourierCanvas() {
-      if (!lastFourier) return;
+      const C = window.SciChart;
+      const hi = C.setupHiDPI(fourCanvas, fourWrap);
+      if (!hi || !lastFourier) return;
+      const { ctx, w, h } = hi;
+
       const L = lastFourier.L;
+      const minX = -L * fourPeriods;
+      const maxX = L * fourPeriods;
+      const samples = Math.max(320, Math.floor(w * 1.4));
+
       const origPts = [], approxPts = [];
-      for (let i = 0; i <= 260; i++) {
-        const x = -L + (i / 260) * (2 * L);
+      let minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i <= samples; i++) {
+        const x = minX + (i / samples) * (maxX - minX);
+        const u = wrapPeriodic(x, L);
         let yO = NaN;
-        try { yO = lastFourier.evalOrig(x); } catch {}
+        try { yO = lastFourier.evalOrig(u); } catch {}
+        const yA = lastFourier.evalApprox(x);
         origPts.push({ x, y: yO });
-        approxPts.push({ x, y: lastFourier.evalApprox(x) });
+        approxPts.push({ x, y: yA });
+        if (Number.isFinite(yO)) { minY = Math.min(minY, yO); maxY = Math.max(maxY, yO); }
+        if (Number.isFinite(yA)) { minY = Math.min(minY, yA); maxY = Math.max(maxY, yA); }
       }
-      const cOrig = cssVar('--fg-muted', cssVar('--muted-foreground', '#888'));
-      const cApprox = cssVar('--curve-color', cssVar('--chart-1', cssVar('--primary', '#6366f1')));
-      drawCurveCanvas(fourCanvas, fourWrap, fourCtx, [
-        { pts: origPts, color: cOrig, width: 1.7, dash: [5, 4] },
-        { pts: approxPts, color: cApprox, width: 2.4 },
-      ]);
+      if (!Number.isFinite(minY)) { minY = -2; maxY = 2; }
+      const yPad = Math.max((maxY - minY) * 0.18, 0.6);
+      minY -= yPad; maxY += yPad;
+
+      const isPiMultiple = Math.abs(L / Math.PI - Math.round((L / Math.PI) * 2) / 2) < 1e-3;
+      const frame = C.drawCartesianFrame(ctx, w, h, { minX, maxX, minY, maxY }, {
+        xLabel: 'x',
+        yLabel: 'y',
+        band: fourPeriods > 1 ? [-L, L] : null,
+        xStep: isPiMultiple ? (fourPeriods > 1 ? Math.PI : Math.PI / 2) : undefined,
+        xTickFmt: isPiMultiple ? C.formatPiTick : C.formatTick,
+      });
+      const pal = frame.pal;
+
+      C.plotSampledSeries(ctx, frame, origPts, { color: pal.muted, width: 1.8, dash: [6, 4] });
+      C.plotSampledSeries(ctx, frame, approxPts, { color: pal.primary, width: 2.5 });
+
+      C.drawLegend(ctx, [
+        { label: 'f(x) periodica', color: pal.muted, dash: [5, 3] },
+        { label: `S_${lastFourier.N}(x) Fourier`, color: pal.primary },
+      ], w);
+
+      if (fourHoverPx !== null && fourHoverPx >= frame.padL && fourHoverPx <= frame.padL + frame.plotW) {
+        const hx = frame.toMathX(fourHoverPx);
+        const yA = lastFourier.evalApprox(hx);
+        let yO = NaN;
+        try { yO = lastFourier.evalOrig(wrapPeriodic(hx, L)); } catch {}
+        C.drawCrosshair(ctx, frame, fourHoverPx, frame.toY(yA), pal.primary);
+        const errTxt = Number.isFinite(yO) ? ` · |Δ|=${fmt(Math.abs(yO - yA), 3)}` : '';
+        C.drawPill(ctx, `x=${fmt(hx, 2)} · Sₙ=${fmt(yA, 3)}${errTxt}`, frame.padL + 125, 18, { bounds: { minX: 8, maxX: w - 8, minY: 4, maxY: 34 } });
+      }
     }
-    registerRedraw(drawFourierCanvas);
+
+    window.SciChart.observeCanvas(fourWrap, drawFourierCanvas);
+    fourCanvas.addEventListener('pointermove', (e) => {
+      const rect = fourCanvas.getBoundingClientRect();
+      fourHoverPx = e.clientX - rect.left;
+      drawFourierCanvas();
+    });
+    fourCanvas.addEventListener('pointerleave', () => { fourHoverPx = null; drawFourierCanvas(); });
 
     function runFourier() {
       try {
+        const nVal = parseInt(fourNSlider.value, 10) || 7;
+        fourNVal.textContent = String(nVal);
         const r = An.fourierSeries(
           document.getElementById('fourExpr').value.trim(),
           parseNum(document.getElementById('fourL').value, Math.PI),
-          parseInt(document.getElementById('fourN').value, 10) || 7,
+          nVal,
           'RAD'
         );
         lastFourier = r;
@@ -727,12 +840,19 @@
       }
     }
 
+    fourNSlider.addEventListener('input', runFourier);
+    root.querySelectorAll('[data-fspan]').forEach((b) => b.addEventListener('click', () => {
+      fourPeriods = Number(b.dataset.fspan);
+      root.querySelectorAll('[data-fspan]').forEach((x) => x.classList.toggle('is-active', Number(x.dataset.fspan) === fourPeriods));
+      drawFourierCanvas();
+    }));
     document.getElementById('fourBtn').addEventListener('click', runFourier);
     root.querySelectorAll('[data-f-ex]').forEach((b) => b.addEventListener('click', () => {
       const [e, l, n] = b.dataset.fEx.split('|');
       document.getElementById('fourExpr').value = e;
       document.getElementById('fourL').value = l;
-      document.getElementById('fourN').value = n;
+      fourNSlider.value = n;
+      fourNVal.textContent = n;
       runFourier();
     }));
 
